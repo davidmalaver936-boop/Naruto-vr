@@ -206,9 +206,11 @@ function makePlayerBody(){
     part(new THREE.BoxGeometry(.19,.10,.31),sandal,side*.14,.075,-.105);
     part(new THREE.BoxGeometry(.2,.045,.12),trim,side*.14,.13,-.17);
   }
-  body.position.set(0,0,-.08);
+  body.position.set(0,0,0);
   body.userData.isPlayerBody=true;
-  rig.add(body);
+  // El cuerpo vive en el mundo, no fijo al origen del rig:
+  // así puede seguir la posición física del visor WebXR.
+  scene.add(body);
   return body;
 }
 const playerBody=makePlayerBody();
@@ -302,7 +304,20 @@ function movePlayer(dt){
 function update(dt){clock+=dt;if(!started)return;
 if(renderer.xr.isPresenting){const session=renderer.xr.getSession();let leftSource=null;if(session){for(const source of session.inputSources){if(source.handedness==='left'&&source.gamepad){leftSource=source;break}}}if(leftSource){const buttons=leftSource.gamepad.buttons||[];const pressed=[6,5].some(i=>buttons[i]&&buttons[i].pressed);if(pressed&&!controllers[0].userData.menuWasPressed){if(settingsOverlay.style.display==='grid')closeSettings();else openSettings()}controllers[0].userData.menuWasPressed=pressed}}
 if(settingsOverlay.style.display==='grid')return;
-chakra=Math.min(100,chakra+dt*5.2);movePlayer(dt);const bodyForward=new THREE.Vector3();camera.getWorldDirection(bodyForward);bodyForward.y=0;if(bodyForward.lengthSq()>.0001)playerBody.rotation.y=Math.atan2(-bodyForward.x,-bodyForward.z);
+chakra=Math.min(100,chakra+dt*5.2);movePlayer(dt);
+  // Seguir el desplazamiento físico del jugador (room-scale) y el del joystick.
+  // Se usa la posición mundial del visor, pero se fija Y al suelo para que
+  // agacharse o saltar con la cabeza no haga que el cuerpo flote.
+  const headWorld=new THREE.Vector3();
+  camera.getWorldPosition(headWorld);
+  playerBody.position.set(headWorld.x,0,headWorld.z);
+  const bodyForward=new THREE.Vector3();
+  camera.getWorldDirection(bodyForward);
+  bodyForward.y=0;
+  if(bodyForward.lengthSq()>.0001){
+    bodyForward.normalize();
+    playerBody.rotation.y=Math.atan2(-bodyForward.x,-bodyForward.z);
+  }
 if(enemyAlive){enemyAttack+=dt;const player=new THREE.Vector3(rig.position.x,0,rig.position.z),toPlayer=player.clone().sub(enemy.position);const dist=toPlayer.length();const d=difficulty==='easy'?{speed:.45,interval:4.5,damage:5}:difficulty==='hard'?{speed:.95,interval:2.6,damage:14}:{speed:.65,interval:3.5,damage:9};if(dist>4){toPlayer.normalize();enemy.position.addScaledVector(toPlayer,dt*d.speed);enemy.lookAt(player.x,0,player.z)}if(enemyAttack>d.interval&&dist<5){enemyAttack=0;if(guard){say('Has bloqueado el ataque del renegado.')}else{hp=Math.max(0,hp-d.damage);say('¡El renegado te ha golpeado!');if(hp<=0){gameOver=true;say('Has caído en combate. Pulsa Reiniciar para intentarlo otra vez.')}}}}
 if(rasenganCharging&&!rasenganReady){
   rasenganCharge=Math.min(100,rasenganCharge+dt*76);
