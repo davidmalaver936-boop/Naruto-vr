@@ -83,8 +83,49 @@ function desktopCast(){cast()}
 $('#rasengan').addEventListener('click',desktopCast);$('#clone').addEventListener('click',summonClones);
 function reset(){moveX=0;moveZ=0;for(const p of projectiles)scene.remove(p.mesh);projectiles.length=0;for(const c of clones)scene.remove(c.group);clones.length=0;for(const t of targets){t.hp=3;t.dead=false;t.group.position.y=0;t.group.rotation.set(0,0,0)}enemyHP=8;enemyAlive=true;enemy.position.set(0,0,-24);enemy.rotation.set(0,0,0);chakra=100;hp=100;xp=0;score=0;gameOver=false;rig.position.set(0,0,0);say('Entrenamiento reiniciado. ¡A por todas!');hud()}
 $('#reset').addEventListener('click',reset);
-// Controladores VR: gatillo lanza; botón secundario invoca clones; agarre activa guardia.
-const controllers=[renderer.xr.getController(0),renderer.xr.getController(1)];controllers.forEach((c,i)=>{rig.add(c);const hand=new THREE.Mesh(new THREE.SphereGeometry(.065,10,8),mat(0xf0bd9b));c.add(hand);c.addEventListener('selectstart',()=>{if(i===0)summonClones();else cast()});c.addEventListener('squeezestart',()=>{guard=true;say('Guardia ninja activada.')});c.addEventListener('squeezeend',()=>{guard=false})});
+// Manos 3D estilizadas con palma, pulgar y cuatro dedos articulados.
+function makeHandModel(){
+  const hand=new THREE.Group();
+  const glove= new THREE.MeshStandardMaterial({color:0xd9e4ed,roughness:.82});
+  const skinMat=new THREE.MeshStandardMaterial({color:0xe9b99a,roughness:.9});
+  const cuff=new THREE.Mesh(new THREE.CylinderGeometry(.075,.085,.13,12),new THREE.MeshStandardMaterial({color:0x263c58,roughness:.8}));
+  cuff.rotation.x=Math.PI/2;cuff.position.z=.015;hand.add(cuff);
+  const palm=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),skinMat);
+  palm.scale.set(.105,.13,.055);palm.position.set(0,0,-.105);hand.add(palm);
+  function segment(parent,a,b,r,material){
+    const av=new THREE.Vector3(...a),bv=new THREE.Vector3(...b),delta=bv.clone().sub(av);
+    const mesh=new THREE.Mesh(new THREE.CylinderGeometry(r*.82,r,delta.length(),9),material);
+    mesh.position.copy(av).add(bv).multiplyScalar(.5);mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());parent.add(mesh);
+    const joint=new THREE.Mesh(new THREE.SphereGeometry(r,9,8),material);joint.position.copy(bv);parent.add(joint);
+  }
+  const fingers=[];
+  const lengths=[.19,.23,.22,.18],spread=[-.075,-.025,.03,.075];
+  for(let n=0;n<4;n++){
+    const pivot=new THREE.Group();pivot.position.set(spread[n],.055,-.15);hand.add(pivot);
+    const len=lengths[n],r=n===1?.027:.024;
+    segment(pivot,[0,0,0],[spread[n]*.12,0,-len*.53],r,skinMat);
+    segment(pivot,[spread[n]*.12,0,-len*.53],[spread[n]*.2,0,-len],r*.82,skinMat);
+    fingers.push(pivot);
+  }
+  const thumb=new THREE.Group();thumb.position.set(-.085,-.005,-.105);hand.add(thumb);
+  segment(thumb,[0,0,0],[-.09,-.005,-.07],.033,skinMat);
+  segment(thumb,[-.09,-.005,-.07],[-.14,-.005,-.15],.026,skinMat);
+  fingers.push(thumb);
+  hand.userData.fingers=fingers;
+  hand.scale.setScalar(1.12);
+  return hand;
+}
+// Gatillo: acción; agarre: defensa y cierre visual de los dedos.
+const controllers=[renderer.xr.getController(0),renderer.xr.getController(1)];
+const handModels=controllers.map((c,i)=>{
+  rig.add(c);
+  const hand=makeHandModel();c.add(hand);
+  c.userData.handModel=hand;
+  c.addEventListener('selectstart',()=>{if(i===0)summonClones();else cast()});
+  c.addEventListener('squeezestart',()=>{guard=true;hand.userData.fingers.forEach((f,j)=>f.rotation.x=j===4?-.5:-.75);say('Guardia ninja activada.')});
+  c.addEventListener('squeezeend',()=>{guard=false;hand.userData.fingers.forEach(f=>f.rotation.x=0)});
+  return hand;
+});
 const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='c')summonClones()});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
 let last=performance.now(),clock=0,lastHud=0;
 let moveX=0,moveZ=0;
