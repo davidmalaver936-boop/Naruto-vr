@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101522">
+<title>Naruto VR 1.0 — El camino del Hokage</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101522;color:#fff;font-family:system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none}
+canvas{display:block;width:100%;height:100%}#hud{position:fixed;z-index:5;top:12px;left:12px;width:min(350px,calc(100vw - 24px));padding:12px 14px;border:1px solid #d99a3b;border-radius:14px;background:#101522dc;backdrop-filter:blur(10px);box-shadow:0 8px 30px #0005;pointer-events:none}
+#brand{font-weight:900;color:#ffd17a;letter-spacing:.04em;font-size:14px}#mission{font-size:12px;color:#d9e7f6;margin:6px 0 9px}.barline{display:flex;justify-content:space-between;font-size:11px;color:#dce7f3;margin:5px 0 3px}.bar{height:8px;background:#263244;border-radius:8px;overflow:hidden}.fill{height:100%;width:100%;transition:width .15s;border-radius:8px}.chakra{background:linear-gradient(90deg,#168ee9,#79dcff)}.health{background:linear-gradient(90deg,#159b5c,#7ce5a2)}#stats{font-size:11px;color:#c5d3e2;margin-top:8px}#msg{font-size:12px;color:#91dcff;font-weight:750;margin-top:7px;min-height:18px}
+#panel{position:fixed;z-index:5;right:12px;top:12px;display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end;max-width:45vw}button{border:1px solid #e8ad51;background:#e69a2e;color:#17120b;border-radius:12px;padding:10px 13px;font-weight:850;font-size:12px;cursor:pointer;box-shadow:0 4px 14px #0003}button.secondary{background:#172438;color:#f2f6fb;border-color:#58718d}button:disabled{opacity:.45}#help{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:5;max-width:min(760px,calc(100vw - 24px));text-align:center;padding:8px 12px;border-radius:12px;background:#101522c9;color:#dce5f2;font-size:11px;line-height:1.4;pointer-events:none}#cross{position:fixed;left:50%;top:50%;width:8px;height:8px;border:1px solid #fff;border-radius:50%;transform:translate(-50%,-50%);opacity:.7;pointer-events:none}
+#intro{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:20px;background:linear-gradient(#07101bcc,#07101ee8);text-align:center}#introCard{max-width:560px;border:1px solid #d99a3b;border-radius:20px;padding:24px;background:#111b2b;box-shadow:0 20px 70px #0009}#intro h1{font-size:clamp(25px,5vw,42px);line-height:1.05;margin:0 0 10px;color:#ffd17a}#intro p{color:#d5e0ed;line-height:1.5;font-size:14px}#intro .actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:18px}#intro small{display:block;color:#9eb0c4;margin-top:14px;line-height:1.4}
+@media(max-width:600px){#panel{top:auto;bottom:64px;right:10px;max-width:58vw}#panel button{padding:9px;font-size:11px}#hud{max-width:250px}#help{font-size:10px}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js"></script>
+</head>
+<body>
+<section id="hud">
+ <div id="brand">🥷 NARUTO VR 1.0 · EL CAMINO DEL HOKAGE</div>
+ <div id="mission">MISIÓN: completa el entrenamiento. Destruye los 3 muñecos y derrota al ninja renegado.</div>
+ <div class="barline"><span>❤️ VITALIDAD</span><b id="hpText">100 / 100</b></div><div class="bar"><div id="hpBar" class="fill health"></div></div>
+ <div class="barline"><span>💠 CHAKRA</span><b id="chakraText">100 / 100</b></div><div class="bar"><div id="chakraBar" class="fill chakra"></div></div>
+ <div id="stats">Rango: Genin · XP: 0 · Objetivos: 0/4</div><div id="msg">¡Bienvenido al campo de entrenamiento de Konoha!</div>
+</section>
+<div id="panel"><button id="rasengan">🌀 Rasengan</button><button id="clone" class="secondary">👥 Clones (30)</button><button id="reset" class="secondary">↻ Reiniciar</button></div>
+<div id="cross"></div><div id="help">Quest 2: stick izquierdo para moverte · gatillo derecho: Rasengan · gatillo izquierdo: clones · agarre: guardia. PC: WASD, espacio para Rasengan, C para clones.</div>
+<div id="intro"><div id="introCard"><h1>NARUTO VR<br>EL CAMINO DEL HOKAGE</h1><p>Entrena como un ninja en una zona inspirada en Konoha. Aprende a controlar el chakra, lanza Rasengan, invoca clones y vence al ninja renegado.</p><div class="actions"><button id="enter">🥽 ENTRAR EN VR</button><button id="desktop" class="secondary">JUGAR EN PANTALLA</button></div><small>Meta Quest 2 · WebXR · Requiere abrir esta página desde Meta Quest Browser mediante HTTPS para entrar en VR.</small></div></div>
+<script>
+
+const $=s=>document.querySelector(s);
+if (!window.THREE) {
+  const intro = document.querySelector('#intro');
+  const card = document.querySelector('#introCard');
+  if (card) {
+    const warning = document.createElement('p');
+    warning.style.cssText = 'color:#ffbd8b;font-weight:700';
+    warning.textContent = 'No se pudo cargar el motor 3D. Comprueba la conexión y abre el archivo en un navegador compatible, no en la vista previa del correo.';
+    card.appendChild(warning);
+  }
+  document.querySelector('#desktop')?.addEventListener('click', () => {
+    if (card) card.querySelector('p:last-child').textContent =
+      'El visualizador no ha podido cargar Three.js. Prueba a abrir el HTML con otro navegador compatible.';
+  });
+  throw new Error('Three.js no se ha cargado');
+}
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bc7df);scene.fog=new THREE.Fog(0x9bc7df,28,92);
+const camera=new THREE.PerspectiveCamera(76,innerWidth/innerHeight,.08,130);camera.position.set(0,1.65,7);
+const rig=new THREE.Group();rig.position.set(0,0,0);rig.add(camera);scene.add(rig);
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance',stencil:false,depth:true});renderer.setPixelRatio(1);renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;renderer.xr.setReferenceSpaceType('local-floor');renderer.xr.setFramebufferScaleFactor(0.7);renderer.xr.setFoveation(1);renderer.shadowMap.enabled=false;renderer.outputColorSpace=THREE.SRGBColorSpace;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xdff4ff,0x596044,2.1));const sun=new THREE.DirectionalLight(0xffedcf,2.5);sun.position.set(-9,18,8);sun.castShadow=false;scene.add(sun);
+const mat=(c,r=.85,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(120,120),mat(0x71865a));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const path=new THREE.Mesh(new THREE.PlaneGeometry(9,65),mat(0xb9a17c));path.rotation.x=-Math.PI/2;path.position.set(0,.015,-15);path.receiveShadow=true;scene.add(path);
+const stone=mat(0x8c938f),wood=mat(0x765039),roofMat=mat(0x984b3c),leaf=mat(0x39734b),cream=mat(0xd9c7a6);
+function building(x,z,w,h,d,color=0xd9c7a6){let b=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));b.position.set(x,h/2,z);b.castShadow=b.receiveShadow=true;scene.add(b);let roof=new THREE.Mesh(new THREE.ConeGeometry(Math.max(w,d)*.78,.9,4),roofMat);roof.rotation.y=Math.PI/4;roof.position.set(x,h+.42,z);roof.castShadow=true;scene.add(roof);let door=new THREE.Mesh(new THREE.BoxGeometry(.9,1.7,.08),wood);door.position.set(x,.85,z+d/2+.045);scene.add(door);for(let y=2;y<h-.5;y+=1.3){let win=new THREE.Mesh(new THREE.BoxGeometry(.7,.55,.07),mat(0x7fa8b5));win.position.set(x-w*.27,y,z+d/2+.05);scene.add(win)}}
+building(-10,-13,5,5,5);building(10,-16,6,6,5,0xd7c3a0);building(-12,2,5,4,5,0xe2d2b4);building(12,3,5,5,5);
+function tree(x,z,s=1){let trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18*s,.25*s,2*s,7),wood);trunk.position.set(x,s,z);trunk.castShadow=true;scene.add(trunk);let crown=new THREE.Mesh(new THREE.SphereGeometry(1.25*s,10,8),leaf);crown.position.set(x,2.25*s,z);crown.castShadow=true;scene.add(crown)}
+for(let i=0;i<42;i++){let z=-42+(i%14)*5.5,x=(i%2?1:-1)*(14+Math.floor(i/14)*2);tree(x,z,.8+(i%3)*.12)}
+// Rocas, faroles y puerta de Konoha
+for(let i=0;i<8;i++){const x=(i%2?1:-1)*(5.8+(i%3)*.35),z=-7-Math.floor(i/2)*5;let rock=new THREE.Mesh(new THREE.DodecahedronGeometry(.35+(i%3)*.1),stone);rock.position.set(x,.28,z);rock.castShadow=true;scene.add(rock)}
+const red=mat(0x9d302b);for(const x of [-3.6,3.6]){let p=new THREE.Mesh(new THREE.CylinderGeometry(.22,.27,5,10),red);p.position.set(x,2.5,-39);p.castShadow=true;scene.add(p)}for(const [y,w,h] of [[5,8.5,.45],[4.35,7.3,.28]]){let b=new THREE.Mesh(new THREE.BoxGeometry(w,h,.55),red);b.position.set(0,y,-39);b.castShadow=true;scene.add(b)}
+// Pergamino decorativo
+const scroll=new THREE.Mesh(new THREE.CylinderGeometry(.16,.16,2.4,12),mat(0xe9d49b));scroll.rotation.z=Math.PI/2;scroll.position.set(0,1.5,-4.5);scene.add(scroll);
+// Muñecos con barra de vida
+const targets=[];function makeDummy(x,z){const g=new THREE.Group();const body=new THREE.Mesh(new THREE.CylinderGeometry(.38,.48,1.5,10),mat(0x8c5635));body.position.y=1.35;g.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.38,12,10),mat(0xe3b98d));head.position.y=2.35;g.add(head);const band=new THREE.Mesh(new THREE.BoxGeometry(.7,.12,.12),mat(0x344c6b));band.position.set(0,2.42,.32);g.add(band);const post=new THREE.Mesh(new THREE.CylinderGeometry(.08,.08,1.1,8),wood);post.position.y=.35;g.add(post);g.position.set(x,0,z);g.traverse(o=>{if(o.isMesh)o.castShadow=true});scene.add(g);targets.push({group:g,hp:3,max:3,dead:false})}
+makeDummy(-2.6,-10);makeDummy(0,-13);makeDummy(2.6,-10);
+// Ninja renegado
+const enemy=new THREE.Group();enemy.position.set(0,0,-24);const dark=mat(0x263244),skin=mat(0xc58e6b),redCloth=mat(0x713b48);
+const torso=new THREE.Mesh(new THREE.CylinderGeometry(.48,.58,1.55,10),dark);torso.position.y=1.35;enemy.add(torso);const head=new THREE.Mesh(new THREE.SphereGeometry(.4,12,10),skin);head.position.y=2.42;enemy.add(head);const hood=new THREE.Mesh(new THREE.SphereGeometry(.43,12,8,0,Math.PI*2,0,Math.PI/2),redCloth);hood.position.y=2.53;enemy.add(hood);const belt=new THREE.Mesh(new THREE.BoxGeometry(1,.16,.15),redCloth);belt.position.y=.85;enemy.add(belt);enemy.traverse(o=>{if(o.isMesh)o.castShadow=true});scene.add(enemy);
+let enemyHP=8,enemyAlive=true,enemyAttack=0,enemyHitFlash=0;
+const projectiles=[],clones=[];let chakra=100,hp=100,xp=0,score=0,guard=false,started=false,gameOver=false;
+const hpText=$('#hpText'),chakraText=$('#chakraText'),hpBar=$('#hpBar'),chakraBar=$('#chakraBar'),stats=$('#stats'),msg=$('#msg');
+function hud(){hpText.textContent=`${Math.ceil(hp)} / 100`;chakraText.textContent=`${Math.floor(chakra)} / 100`;hpBar.style.width=hp+'%';chakraBar.style.width=chakra+'%';stats.textContent=`Rango: ${xp>=100?'Chūnin':'Genin'} · XP: ${xp} · Objetivos: ${score}/4${enemyAlive?' · Renegado: '+enemyHP+'/8':''}`}
+function say(t){msg.textContent=t}
+function spawnOrb(origin,dir,power=1){const orb=new THREE.Mesh(new THREE.SphereGeometry(.2*power,14,12),new THREE.MeshBasicMaterial({color:0x55caff}));orb.position.copy(origin);const glow=new THREE.PointLight(0x38aaff,2.2,3);orb.add(glow);scene.add(orb);projectiles.push({mesh:orb,vel:dir.clone().normalize().multiplyScalar(19),life:2.5,damage:power>=1.5?3:2});}
+function cast(){if(!started||gameOver)return;if(chakra<20){say('¡Chakra insuficiente! Espera a que se regenere.');return}chakra-=20;const dir=new THREE.Vector3();camera.getWorldDirection(dir);const origin=new THREE.Vector3();camera.getWorldPosition(origin);origin.addScaledVector(dir,.65);spawnOrb(origin,dir);say('¡RASENGAN! Chakra concentrado.');hud()}
+function summonClones(){if(!started||gameOver)return;if(chakra<30){say('Necesitas 30 puntos de chakra para invocar clones.');return}chakra-=30;for(let i=0;i<3;i++){const c=new THREE.Group();const torso=new THREE.Mesh(new THREE.CylinderGeometry(.3,.36,1.2,8),mat(0x334d68));torso.position.y=1.25;c.add(torso);const h=new THREE.Mesh(new THREE.SphereGeometry(.29,10,8),skin);h.position.y=2.05;c.add(h);c.position.copy(rig.position);c.position.x+=(i-1)*1.1;c.position.z-=1.5+(i%2)*.5;c.traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.transparent=true;o.material.opacity=.72}});scene.add(c);clones.push({group:c,life:8,phase:i})}say('¡KAGE BUNSHIN NO JUTSU!');hud()}
+function damageEnemy(d){if(!enemyAlive)return;enemyHP-=d;enemyHitFlash=.16;if(enemyHP<=0){enemyHP=0;enemyAlive=false;enemy.rotation.z=1.1;enemy.position.y=-1;score++;xp+=60;say('¡Has derrotado al ninja renegado! Misión completada.');}else say('¡Impacto! El renegado ha recibido daño.');hud()}
+function hitDummy(t){t.hp--;if(t.hp<=0&&!t.dead){t.dead=true;t.group.rotation.z=.8;t.group.position.y=-1;score++;xp+=15;say('¡Muñeco destruido!');}else say('¡Impacto en el muñeco!');hud()}
+const raycaster=new THREE.Raycaster();
+function desktopCast(){cast()}
+$('#rasengan').addEventListener('click',desktopCast);$('#clone').addEventListener('click',summonClones);
+function reset(){moveX=0;moveZ=0;for(const p of projectiles)scene.remove(p.mesh);projectiles.length=0;for(const c of clones)scene.remove(c.group);clones.length=0;for(const t of targets){t.hp=3;t.dead=false;t.group.position.y=0;t.group.rotation.set(0,0,0)}enemyHP=8;enemyAlive=true;enemy.position.set(0,0,-24);enemy.rotation.set(0,0,0);chakra=100;hp=100;xp=0;score=0;gameOver=false;rig.position.set(0,0,0);say('Entrenamiento reiniciado. ¡A por todas!');hud()}
+$('#reset').addEventListener('click',reset);
+// Controladores VR: gatillo lanza; botón secundario invoca clones; agarre activa guardia.
+const controllers=[renderer.xr.getController(0),renderer.xr.getController(1)];controllers.forEach((c,i)=>{rig.add(c);const hand=new THREE.Mesh(new THREE.SphereGeometry(.065,10,8),mat(0xf0bd9b));c.add(hand);c.addEventListener('selectstart',()=>{if(i===0)summonClones();else cast()});c.addEventListener('squeezestart',()=>{guard=true;say('Guardia ninja activada.')});c.addEventListener('squeezeend',()=>{guard=false})});
+const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key.toLowerCase()==='c')summonClones()});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+let last=performance.now(),clock=0,lastHud=0;
+let moveX=0,moveZ=0;
+function applyDeadzone(v,dead=0.18){if(!Number.isFinite(v)||Math.abs(v)<dead)return 0;const s=Math.sign(v);return s*((Math.abs(v)-dead)/(1-dead))}
+function movePlayer(dt){
+  let rawX=0,rawZ=0;
+  if(renderer.xr.isPresenting){
+    const session=renderer.xr.getSession();
+    if(session){
+      for(const src of session.inputSources){
+        if(src.handedness==='left'&&src.gamepad){
+          const a=src.gamepad.axes||[];
+          // Quest 2 normalmente expone el stick izquierdo en los dos últimos ejes.
+          let ax=0,ay=0;
+          if(a.length>=4){ax=a[2];ay=a[3]}
+          else if(a.length>=2){ax=a[0];ay=a[1]}
+          rawX=applyDeadzone(ax);
+          rawZ=applyDeadzone(ay);
+          break;
+        }
+      }
+    }
+  }else{
+    if(keys.w||keys.arrowup)rawZ=-1;
+    if(keys.s||keys.arrowdown)rawZ=1;
+    if(keys.a||keys.arrowleft)rawX=-1;
+    if(keys.d||keys.arrowright)rawX=1;
+    if(keys[' ']){keys[' ']=false;cast()}
+  }
+  // Suavizado para evitar cambios bruscos de dirección al rozar la zona muerta.
+  const blend=1-Math.exp(-dt*12);
+  moveX+=(rawX-moveX)*blend;
+  moveZ+=(rawZ-moveZ)*blend;
+  const input=new THREE.Vector2(moveX,moveZ);
+  if(input.lengthSq()<0.0004)return;
+  if(input.length()>1)input.normalize();
+
+  // Dirección horizontal de la mirada; se ignoran inclinación y balanceo de la cabeza.
+  const forward=new THREE.Vector3();
+  camera.getWorldDirection(forward);
+  forward.y=0;
+  if(forward.lengthSq()<0.0001)return;
+  forward.normalize();
+  const right=new THREE.Vector3().crossVectors(forward,new THREE.Vector3(0,1,0)).normalize();
+  const direction=right.multiplyScalar(input.x).add(forward.multiplyScalar(-input.y));
+  if(direction.lengthSq()<0.0001)return;
+  direction.normalize();
+  rig.position.addScaledVector(direction,dt*2.2);
+  rig.position.x=THREE.MathUtils.clamp(rig.position.x,-9,9);
+  rig.position.z=THREE.MathUtils.clamp(rig.position.z,-34,10);
+}
+function update(dt){clock+=dt;if(!started)return;chakra=Math.min(100,chakra+dt*5.2);movePlayer(dt);
+if(enemyAlive){enemyAttack+=dt;const player=new THREE.Vector3(rig.position.x,0,rig.position.z),toPlayer=player.clone().sub(enemy.position);const dist=toPlayer.length();if(dist>4){toPlayer.normalize();enemy.position.addScaledVector(toPlayer,dt*.65);enemy.lookAt(player.x,0,player.z)}if(enemyAttack>3.5&&dist<5){enemyAttack=0;if(guard){say('Has bloqueado el ataque del renegado.')}else{hp=Math.max(0,hp-9);say('¡El renegado te ha golpeado!');if(hp<=0){gameOver=true;say('Has caído en combate. Pulsa Reiniciar para intentarlo otra vez.')}}}}
+for(let i=projectiles.length-1;i>=0;i--){const p=projectiles[i];p.mesh.position.addScaledVector(p.vel,dt);p.life-=dt;for(const t of targets){if(!t.dead&&p.mesh.position.distanceTo(t.group.position.clone().add(new THREE.Vector3(0,1.5,0)))<.85){hitDummy(t);p.life=0;break}}if(p.life>0&&enemyAlive&&p.mesh.position.distanceTo(enemy.position.clone().add(new THREE.Vector3(0,1.5,0)))<1){damageEnemy(p.damage);p.life=0}if(p.life<=0){scene.remove(p.mesh);projectiles.splice(i,1)}}
+for(let i=clones.length-1;i>=0;i--){const c=clones[i];c.life-=dt;c.group.position.x+=Math.sin(clock*2+c.phase)*dt*.35;if(c.life<=0){scene.remove(c.group);clones.splice(i,1)}}
+if(clock-lastHud>=0.2){hud();lastHud=clock}}
+function animate(){try{const now=performance.now(),dt=Math.min(.033,Math.max(0,(now-last)/1000));last=now;update(dt);renderer.render(scene,camera)}catch(err){console.error('Error en el bucle VR:',err);say('Se ha producido un error al dibujar el entorno. Sal de VR y vuelve a entrar.');renderer.setAnimationLoop(null)}}renderer.setAnimationLoop(animate);
+async function enterVR(){const button=$('#enter');if(button.disabled)return;button.disabled=true;button.textContent='⏳ INICIANDO VR…';try{if(!window.isSecureContext)throw new Error('El modo VR necesita HTTPS o localhost.');if(!navigator.xr)throw new Error('WebXR no está disponible. Abre el juego con Meta Quest Browser.');const ok=await navigator.xr.isSessionSupported('immersive-vr');if(!ok)throw new Error('Este navegador no admite VR inmersiva.');const session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']});session.addEventListener('end',()=>{moveX=0;moveZ=0;last=performance.now();started=false;$('#intro').style.display='grid';button.disabled=false;button.textContent='🥽 ENTRAR EN VR';say('Sesión VR finalizada.');});await renderer.xr.setSession(session);moveX=0;moveZ=0;last=performance.now();started=true;$('#intro').style.display='none';say('¡Estás en Konoha! Gatillo derecho para Rasengan.')}catch(e){say('No se pudo iniciar VR: '+(e&&e.message?e.message:String(e)));button.disabled=false;button.textContent='🥽 ENTRAR EN VR';}}
+$('#enter').addEventListener('click',enterVR);$('#desktop').addEventListener('click',()=>{$('#intro').style.display='none';started=true;say('Modo pantalla activado. WASD para moverte, espacio para Rasengan y C para clones.')});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+hud();
+</script></body></html>
