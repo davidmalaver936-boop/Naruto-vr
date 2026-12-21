@@ -151,6 +151,7 @@ function makeHandModel(){
   const hand=new THREE.Group();
   const glove= new THREE.MeshStandardMaterial({color:0xd9e4ed,roughness:.82});
   const skinMat=new THREE.MeshStandardMaterial({color:0xe9b99a,roughness:.9});
+  const bandMat=new THREE.MeshStandardMaterial({color:0x263c58,roughness:.8});
   const cuff=new THREE.Mesh(new THREE.CylinderGeometry(.075,.085,.13,12),glove);
   cuff.rotation.x=Math.PI/2;cuff.position.z=.015;hand.add(cuff);
   const wristBand=new THREE.Mesh(new THREE.TorusGeometry(.079,.012,7,16),bandMat);wristBand.rotation.x=Math.PI/2;wristBand.position.z=.015;hand.add(wristBand);
