@@ -195,12 +195,8 @@ function makePlayerBody(){
   part(new THREE.CylinderGeometry(.235,.29,.55,12),jacket,0,1.16,-.055);
   part(new THREE.BoxGeometry(.48,.12,.08),trim,0,1.38,-.105);
   part(new THREE.BoxGeometry(.16,.18,.07),darkCloth,0,1.1,-.012);
-  // Brazos y mangas, ligeramente separados del torso.
+  // Piernas y sandalias. Los brazos se crean aparte y siguen los mandos VR.
   for(const side of [-1,1]){
-    part(new THREE.SphereGeometry(.115,10,8),jacket,side*.29,1.34,-.055,0,0,side*.2);
-    part(new THREE.CylinderGeometry(.085,.075,.39,10),jacket,side*.34,1.08,-.055,0,0,side*-.12);
-    part(new THREE.SphereGeometry(.075,10,8),skinBody,side*.37,.86,-.075);
-    // Piernas y sandalias.
     part(new THREE.CylinderGeometry(.12,.105,.48,10),darkCloth,side*.14,.55,-.015);
     part(new THREE.CylinderGeometry(.105,.09,.38,10),darkCloth,side*.14,.23,-.015);
     part(new THREE.BoxGeometry(.19,.10,.31),sandal,side*.14,.075,-.105);
@@ -251,6 +247,53 @@ const handModels=controllers.map((c,i)=>{
   c.addEventListener('squeezeend',()=>{guard=false;hand.userData.fingers.forEach(f=>f.rotation.x=0)});
   return hand;
 });
+// Brazos articulados: hombro -> codo -> muñeca. Las manos siguen en sus mandos.
+function makeArmSegment(topRadius,bottomRadius,material){
+  const mesh=new THREE.Mesh(new THREE.CylinderGeometry(topRadius,bottomRadius,1,10),material);
+  mesh.frustumCulled=false;
+  scene.add(mesh);
+  return mesh;
+}
+function placeArmSegment(mesh,start,end){
+  const delta=end.clone().sub(start);
+  const length=Math.max(.001,delta.length());
+  mesh.position.copy(start).add(end).multiplyScalar(.5);
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.multiplyScalar(1/length));
+  mesh.scale.set(1,length,1);
+}
+const armMaterial=mat(0xe69a2e,.82);
+const elbowMaterial=mat(0x263c58,.8);
+const playerArms=controllers.map((controller,index)=>{
+  const upper=makeArmSegment(.085,.095,armMaterial);
+  const forearm=makeArmSegment(.065,.078,armMaterial);
+  const elbow=new THREE.Mesh(new THREE.SphereGeometry(.087,12,10),elbowMaterial);
+  scene.add(elbow);
+  const shoulder=new THREE.Mesh(new THREE.SphereGeometry(.105,12,10),armMaterial);
+  scene.add(shoulder);
+  return {controller,upper,forearm,elbow,shoulder,side:index===0?-1:1};
+});
+const armUp=new THREE.Vector3(0,1,0);
+function updatePlayerArms(){
+  const visible=renderer.xr.isPresenting;
+  for(const arm of playerArms){
+    arm.upper.visible=visible;arm.forearm.visible=visible;
+    arm.elbow.visible=visible;arm.shoulder.visible=visible;
+    if(!visible)continue;
+    const shoulder=playerBody.localToWorld(new THREE.Vector3(arm.side*.285,1.39,-.055));
+    const wrist=arm.controller.getWorldPosition(new THREE.Vector3());
+    // Elbow follows the line between shoulder and wrist, with a small natural
+    // outward/backward bend so both arm sections articulate as the hand moves.
+    const elbow=shoulder.clone().lerp(wrist,.54);
+    const outward=playerBody.localToWorld(new THREE.Vector3(arm.side*.285,1.39,-.055))
+      .sub(playerBody.position).normalize();
+    const back=new THREE.Vector3(0,0,1).applyQuaternion(playerBody.quaternion).normalize();
+    elbow.addScaledVector(outward,.075).addScaledVector(back,.105);
+    placeArmSegment(arm.upper,shoulder,elbow);
+    placeArmSegment(arm.forearm,elbow,wrist);
+    arm.elbow.position.copy(elbow);
+    arm.shoulder.position.copy(shoulder);
+  }
+}
 const keys={};addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k===' '){e.preventDefault();if(!keys[k])beginRasenganCharge()}keys[k]=true;if(k==='c')summonClones()});addEventListener('keyup',e=>{const k=e.key.toLowerCase();keys[k]=false;if(k===' ')endRasenganCharge()});
 let last=performance.now(),clock=0,lastHud=0;
 let moveX=0,moveZ=0;
@@ -318,6 +361,7 @@ chakra=Math.min(100,chakra+dt*5.2);movePlayer(dt);
     bodyForward.normalize();
     playerBody.rotation.y=Math.atan2(-bodyForward.x,-bodyForward.z);
   }
+  updatePlayerArms();
 if(enemyAlive){enemyAttack+=dt;const player=new THREE.Vector3(rig.position.x,0,rig.position.z),toPlayer=player.clone().sub(enemy.position);const dist=toPlayer.length();const d=difficulty==='easy'?{speed:.45,interval:4.5,damage:5}:difficulty==='hard'?{speed:.95,interval:2.6,damage:14}:{speed:.65,interval:3.5,damage:9};if(dist>4){toPlayer.normalize();enemy.position.addScaledVector(toPlayer,dt*d.speed);enemy.lookAt(player.x,0,player.z)}if(enemyAttack>d.interval&&dist<5){enemyAttack=0;if(guard){say('Has bloqueado el ataque del renegado.')}else{hp=Math.max(0,hp-d.damage);say('¡El renegado te ha golpeado!');if(hp<=0){gameOver=true;say('Has caído en combate. Pulsa Reiniciar para intentarlo otra vez.')}}}}
 if(rasenganCharging&&!rasenganReady){
   rasenganCharge=Math.min(100,rasenganCharge+dt*76);
