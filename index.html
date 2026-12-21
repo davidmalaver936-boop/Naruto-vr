@@ -28,7 +28,8 @@ canvas{display:block;width:100%;height:100%}#hud{position:fixed;z-index:999;top:
 </section>
 <div id="panel"><button id="rasengan">🌀 Cargar Rasengan</button><button id="clone" class="secondary">👥 Clones (30)</button><button id="reset" class="secondary">↻ Reiniciar</button></div>
 <div id="cross"></div><div id="help">Quest 2: stick izquierdo para moverte · mantén el gatillo derecho para cargar el Rasengan y toca al enemigo con esa mano para impactar · gatillo izquierdo: clones · agarre: guardia. PC: WASD, mantén espacio para cargar y acércate al enemigo, C para clones.</div>
-<div class="overlay" id="settingsOverlay"><div class="overlayCard"><h2>⚙️ Opciones del juego</h2><label class="setting">Volumen del juego <span id="volumeValue">70%</span><input id="volumeSlider" type="range" min="0" max="100" value="70"></label><label class="setting">Dificultad<select id="difficulty"><option value="easy">Fácil</option><option value="normal" selected>Normal</option><option value="hard">Difícil</option></select></label><div class="overlayActions"><button id="resumeGame">▶ Continuar jugando</button><button id="returnMenu" class="secondary">⌂ Volver al menú</button></div><p>Pulsa el botón de tres rayas del mando izquierdo para abrir o cerrar este panel.</p></div></div>
+<div class="overlay" id="settingsOverlay"><div class="overlayCard"><h2>⚙️ Opciones del juego</h2><label class="setting">Volumen del juego <span id="volumeValue">70%</span><input id="volumeSlider" type="range" min="0" max="100" value="70"></label><label class="setting">Dificultad<select id="difficulty"><option value="easy">Fácil</option><option value="normal" selected>Normal</option><option value="hard">Difícil</option></select></label><div class="overlayActions"><button id="openCalibration" class="secondary">📏 Recalibrar altura (pose T)</button></div><div class="overlayActions"><button id="resumeGame">▶ Continuar jugando</button><button id="returnMenu" class="secondary">⌂ Volver al menú</button></div><p>Pulsa el botón de tres rayas del mando izquierdo para abrir o cerrar este panel.</p></div></div>
+<div class="overlay" id="calibrationOverlay"><div class="overlayCard"><h2>📏 Calibrar altura del ninja</h2><p>Ponte de pie en una postura de T: mantén el torso recto y extiende ambos brazos horizontalmente, formando una línea con los hombros. Mira al frente y mantén la postura mientras medimos tu altura y la separación de tus manos.</p><p id="calibrationStatus" aria-live="polite">Cuando estés en posición de T, pulsa «Comenzar calibración».</p><div class="overlayActions"><button id="startCalibration">▶ Comenzar calibración</button><button id="cancelCalibration" class="secondary">Cancelar</button></div></div></div>
 
 </div>
 <div id="intro"><div id="introCard"><h1>NARUTO VR<br>EL CAMINO DEL HOKAGE</h1><p>Entrena como un ninja en una zona inspirada en Konoha. Carga el Rasengan en tu mano y golpea al enemigo acercándote físicamente con él, invoca clones y vence al ninja renegado.</p><div class="actions"><button id="enter">🥽 ENTRAR EN VR</button><button id="desktop" class="secondary">JUGAR EN PANTALLA</button><button id="openCreator" class="secondary">🧑‍🎨 CREADOR DE PERSONAJES</button></div><small>Meta Quest 2 · WebXR · Requiere abrir esta página desde Meta Quest Browser mediante HTTPS para entrar en VR.</small></div></div>
@@ -92,10 +93,73 @@ rasenganRingA.rotation.x=Math.PI/2.5;rasenganRingB.rotation.y=Math.PI/2.2;
 rasenganOrb.add(rasenganAura,rasenganCore,rasenganRingA,rasenganRingB,new THREE.PointLight(0x35aaff,2.1,2.8));
 rasenganOrb.visible=false;camera.add(rasenganOrb);rasenganOrb.position.set(.32,-.22,-.65);
 const hpText=$('#hpText'),chakraText=$('#chakraText'),hpBar=$('#hpBar'),chakraBar=$('#chakraBar'),stats=$('#stats'),msg=$('#msg');
-const settingsOverlay=$('#settingsOverlay'),creatorOverlay=$('#creatorOverlay');
+const settingsOverlay=$('#settingsOverlay'),creatorOverlay=$('#creatorOverlay'),calibrationOverlay=$('#calibrationOverlay');
+let calibrationActive=false,calibrationElapsed=0,calibrationHeightSamples=[],calibrationSpanSamples=[];
+let calibratedBodyScale=1,calibratedShoulderHalfWidth=.285;
+const clampCalibration=(v,min,max)=>Math.max(min,Math.min(max,v));
+function openHeightCalibration(){
+  if(!renderer.xr.isPresenting){
+    $('#calibrationStatus').textContent='Entra primero en VR desde tus Meta Quest 2 para medir la altura real.';
+    $('#startCalibration').disabled=true;
+  }else{
+    $('#startCalibration').disabled=false;
+    $('#calibrationStatus').textContent='Ponte en forma de T, con los brazos rectos y horizontales, y pulsa comenzar.';
+  }
+  calibrationActive=false;
+  calibrationOverlay.style.display='grid';
+}
+function cancelHeightCalibration(){
+  calibrationActive=false;calibrationElapsed=0;
+  calibrationOverlay.style.display='none';
+  $('#startCalibration').disabled=false;
+  $('#calibrationStatus').textContent='Calibración cancelada.';
+}
+function startHeightCalibration(){
+  if(!renderer.xr.isPresenting){
+    $('#calibrationStatus').textContent='No hay una sesión VR activa. Entra en VR e inténtalo de nuevo.';
+    return;
+  }
+  calibrationElapsed=0;calibrationHeightSamples=[];calibrationSpanSamples=[];
+  calibrationActive=true;
+  $('#startCalibration').disabled=true;
+  $('#calibrationStatus').textContent='Midiendo… Mantén la postura de T y quédate quieto durante unos segundos.';
+}
+function updateHeightCalibration(dt){
+  if(!calibrationActive)return;
+  calibrationElapsed+=dt;
+  const head=new THREE.Vector3();camera.getWorldPosition(head);
+  const left=controllers[0].getWorldPosition(new THREE.Vector3());
+  const right=controllers[1].getWorldPosition(new THREE.Vector3());
+  const span=left.distanceTo(right);
+  if(head.y>1.0&&head.y<2.25&&span>.65&&span<2.5){
+    calibrationHeightSamples.push(head.y);
+    calibrationSpanSamples.push(span);
+  }
+  $('#calibrationStatus').textContent='Midiendo tu altura y la apertura de brazos… '+Math.min(100,Math.round(calibrationElapsed/2.5*100))+'%';
+  if(calibrationElapsed<2.5)return;
+  calibrationActive=false;
+  if(calibrationHeightSamples.length<15){
+    $('#calibrationStatus').textContent='No se pudo completar la medición. Comprueba que estás de pie en forma de T y vuelve a intentarlo.';
+    $('#startCalibration').disabled=false;
+    return;
+  }
+  const avgHeight=calibrationHeightSamples.reduce((a,b)=>a+b,0)/calibrationHeightSamples.length;
+  const avgSpan=calibrationSpanSamples.reduce((a,b)=>a+b,0)/calibrationSpanSamples.length;
+  calibratedBodyScale=clampCalibration(avgHeight/1.65,.78,1.28);
+  calibratedShoulderHalfWidth=clampCalibration(avgSpan*.17,.22,.35);
+  playerBody.scale.setScalar(calibratedBodyScale);
+  $('#calibrationStatus').textContent='¡Calibración completada! Altura del visor: '+Math.round(avgHeight*100)+' cm. El cuerpo se ha ajustado a tus proporciones.';
+  $('#startCalibration').disabled=false;
+  say('Cuerpo calibrado correctamente.');
+  hud();
+  setTimeout(()=>{if(calibrationOverlay.style.display==='grid'){calibrationOverlay.style.display='none';settingsOverlay.style.display='grid'}},1400);
+}
 $('#volumeSlider').addEventListener('input',e=>{masterVolume=Number(e.target.value)/100;$('#volumeValue').textContent=e.target.value+'%';if(masterGain)masterGain.gain.value=masterVolume});
 $('#difficulty').addEventListener('change',e=>{difficulty=e.target.value;say('Dificultad: '+e.target.options[e.target.selectedIndex].text)});
 $('#resumeGame').addEventListener('click',closeSettings);$('#returnMenu').addEventListener('click',returnToMenu);
+$('#openCalibration').addEventListener('click',openHeightCalibration);
+$('#startCalibration').addEventListener('click',startHeightCalibration);
+$('#cancelCalibration').addEventListener('click',cancelHeightCalibration);
 $('#openCreator').addEventListener('click',()=>{$('#intro').style.display='none';creatorOverlay.style.display='grid'});
 $('#closeCreator').addEventListener('click',()=>{creatorOverlay.style.display='none';$('#intro').style.display='grid'});
 $('#saveCharacter').addEventListener('click',()=>{character.name=$('#characterName').value.trim().slice(0,16)||'Naruto';character.outfit=$('#characterOutfit').value;character.skin=$('#characterSkin').value;character.band=$('#characterBand').value;handModels.forEach(h=>{if(h.userData.skinMat)h.userData.skinMat.color.set(character.skin);if(h.userData.gloveMat)h.userData.gloveMat.color.set(character.outfit);if(h.userData.bandMat)h.userData.bandMat.color.set(character.band)});$('#brand').textContent='🥷 '+character.name.toUpperCase()+' · NARUTO VR';creatorOverlay.style.display='none';$('#intro').style.display='grid';say('Personaje '+character.name+' guardado.')});
@@ -259,7 +323,7 @@ function placeArmSegment(mesh,start,end){
   const length=Math.max(.001,delta.length());
   mesh.position.copy(start).add(end).multiplyScalar(.5);
   mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.multiplyScalar(1/length));
-  mesh.scale.set(1,length,1);
+  mesh.scale.set(calibratedBodyScale,length,calibratedBodyScale);
 }
 const armMaterial=mat(0xe69a2e,.82);
 const elbowMaterial=mat(0x263c58,.8);
@@ -279,12 +343,12 @@ function updatePlayerArms(){
     arm.upper.visible=visible;arm.forearm.visible=visible;
     arm.elbow.visible=visible;arm.shoulder.visible=visible;
     if(!visible)continue;
-    const shoulder=playerBody.localToWorld(new THREE.Vector3(arm.side*.285,1.39,-.055));
+    const shoulder=playerBody.localToWorld(new THREE.Vector3(arm.side*calibratedShoulderHalfWidth,1.39,-.055));
     const wrist=arm.controller.getWorldPosition(new THREE.Vector3());
     // Elbow follows the line between shoulder and wrist, with a small natural
     // outward/backward bend so both arm sections articulate as the hand moves.
     const elbow=shoulder.clone().lerp(wrist,.54);
-    const outward=playerBody.localToWorld(new THREE.Vector3(arm.side*.285,1.39,-.055))
+    const outward=playerBody.localToWorld(new THREE.Vector3(arm.side*calibratedShoulderHalfWidth,1.39,-.055))
       .sub(playerBody.position).normalize();
     const back=new THREE.Vector3(0,0,1).applyQuaternion(playerBody.quaternion).normalize();
     elbow.addScaledVector(outward,.075).addScaledVector(back,.105);
@@ -292,6 +356,8 @@ function updatePlayerArms(){
     placeArmSegment(arm.forearm,elbow,wrist);
     arm.elbow.position.copy(elbow);
     arm.shoulder.position.copy(shoulder);
+    arm.elbow.scale.setScalar(calibratedBodyScale);
+    arm.shoulder.scale.setScalar(calibratedBodyScale);
   }
 }
 const keys={};addEventListener('keydown',e=>{const k=e.key.toLowerCase();if(k===' '){e.preventDefault();if(!keys[k])beginRasenganCharge()}keys[k]=true;if(k==='c')summonClones()});addEventListener('keyup',e=>{const k=e.key.toLowerCase();keys[k]=false;if(k===' ')endRasenganCharge()});
@@ -346,6 +412,10 @@ function movePlayer(dt){
 }
 function update(dt){clock+=dt;if(!started)return;
 if(renderer.xr.isPresenting){const session=renderer.xr.getSession();let leftSource=null;if(session){for(const source of session.inputSources){if(source.handedness==='left'&&source.gamepad){leftSource=source;break}}}if(leftSource){const buttons=leftSource.gamepad.buttons||[];const pressed=[6,5].some(i=>buttons[i]&&buttons[i].pressed);if(pressed&&!controllers[0].userData.menuWasPressed){if(settingsOverlay.style.display==='grid')closeSettings();else openSettings()}controllers[0].userData.menuWasPressed=pressed}}
+if(calibrationOverlay.style.display==='grid'){
+  updateHeightCalibration(dt);
+  return;
+}
 if(settingsOverlay.style.display==='grid')return;
 chakra=Math.min(100,chakra+dt*5.2);movePlayer(dt);
   // Seguir el desplazamiento físico del jugador (room-scale) y el del joystick.
