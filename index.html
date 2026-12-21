@@ -91,11 +91,21 @@ function closeSettings(){
   settingsOverlay.style.display='none';
   if(renderer.xr.isPresenting){vrMenuMode='hidden';vrMenuGroup.visible=false;}
 }
-function handleVRMenuSelect(controller){
-  if(vrMenuMode==='hidden')return false;
+function getControllerRay(controller){
   const origin=controller.getWorldPosition(new THREE.Vector3());
   const direction=new THREE.Vector3(0,0,-1).applyQuaternion(controller.getWorldQuaternion(new THREE.Quaternion())).normalize();
   vrMenuRaycaster.set(origin,direction);
+}
+function handleVRQuickButton(controller){
+  if(!renderer.xr.isPresenting||vrMenuMode!=='hidden')return false;
+  getControllerRay(controller);
+  const hit=vrMenuRaycaster.intersectObject(quickMenuButton,false)[0];
+  if(hit){openSettings();return true;}
+  return false;
+}
+function handleVRMenuSelect(controller){
+  if(vrMenuMode==='hidden')return false;
+  getControllerRay(controller);
   const hit=vrMenuRaycaster.intersectObject(vrMenuPlane,false)[0];
   if(!hit||!hit.uv)return true;
   const x=hit.uv.x*1024,y=(1-hit.uv.y)*768;
@@ -153,6 +163,20 @@ vrMenuGroup.add(vrMenuPlane);
 vrMenuGroup.position.set(0,0,-1.35);
 vrMenuGroup.visible=false;
 camera.add(vrMenuGroup);
+// Acceso rápido 3D a los ajustes, independiente del DOM Overlay del navegador.
+const quickMenuCanvas=document.createElement('canvas');
+quickMenuCanvas.width=512;quickMenuCanvas.height=192;
+const quickMenuCtx=quickMenuCanvas.getContext('2d');
+quickMenuCtx.fillStyle='#17263b';quickMenuCtx.fillRect(0,0,512,192);
+quickMenuCtx.strokeStyle='#e7a744';quickMenuCtx.lineWidth=7;quickMenuCtx.strokeRect(5,5,502,182);
+quickMenuCtx.fillStyle='#fff0cc';quickMenuCtx.font='bold 54px system-ui,sans-serif';quickMenuCtx.textAlign='center';quickMenuCtx.textBaseline='middle';
+quickMenuCtx.fillText('≡  AJUSTES',256,98);
+const quickMenuTexture=new THREE.CanvasTexture(quickMenuCanvas);
+quickMenuTexture.colorSpace=THREE.SRGBColorSpace;
+const quickMenuButton=new THREE.Mesh(new THREE.PlaneGeometry(.34,.128),new THREE.MeshBasicMaterial({map:quickMenuTexture,side:THREE.DoubleSide,depthTest:true}));
+quickMenuButton.position.set(-.48,.42,-1.22);
+quickMenuButton.visible=false;
+camera.add(quickMenuButton);
 function drawVRMenu(force=false){
   if(!renderer.xr.isPresenting&&vrMenuMode==='hidden')return;
   const now=performance.now();
@@ -463,7 +487,7 @@ const handModels=controllers.map((c,i)=>{
   const pointerGeometry=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,0),new THREE.Vector3(0,0,-2.8)]);
   const pointerRay=new THREE.Line(pointerGeometry,new THREE.LineBasicMaterial({color:0x9fe5ff,transparent:true,opacity:.85}));
   pointerRay.visible=false;c.add(pointerRay);c.userData.menuPointerRay=pointerRay;
-  c.addEventListener('selectstart',()=>{if(renderer.xr.isPresenting&&vrMenuMode!=='hidden'){handleVRMenuSelect(c);return;}if(i===0)summonClones();else beginRasenganCharge()});
+  c.addEventListener('selectstart',()=>{if(renderer.xr.isPresenting){if(vrMenuMode!=='hidden'){handleVRMenuSelect(c);return;}if(handleVRQuickButton(c))return;}if(i===0)summonClones();else beginRasenganCharge()});
   c.addEventListener('selectend',()=>{if(i===1)endRasenganCharge()});
   c.addEventListener('squeezestart',()=>{guard=true;hand.userData.fingers.forEach((f,j)=>f.rotation.x=j===4?-.5:-.75);say('Guardia ninja activada.')});
   c.addEventListener('squeezeend',()=>{guard=false;hand.userData.fingers.forEach(f=>f.rotation.x=0)});
@@ -584,6 +608,7 @@ if(renderer.xr.isPresenting){
     controllers[0].userData.menuWasPressed=pressed;
   }
   for(const controller of controllers){if(controller.userData.menuPointerRay)controller.userData.menuPointerRay.visible=vrMenuMode!=='hidden';}
+  quickMenuButton.visible=vrMenuMode==='hidden';
 }
 if(renderer.xr.isPresenting&&vrMenuMode==='calibration'){updateHeightCalibration(dt);return;}
 if(renderer.xr.isPresenting&&vrMenuMode!=='hidden')return;
@@ -629,7 +654,7 @@ renderer.setAnimationLoop(animate);
 async function enterVR(){const button=$('#enter');if(button.disabled)return;button.disabled=true;button.textContent='⏳ INICIANDO VR…';try{if(!window.isSecureContext)throw new Error('El modo VR necesita HTTPS o localhost.');if(!navigator.xr)throw new Error('WebXR no está disponible. Abre el juego con Meta Quest Browser.');const ok=await navigator.xr.isSessionSupported('immersive-vr');if(!ok)throw new Error('Este navegador no admite VR inmersiva.');const session=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor'],optionalFeatures:['dom-overlay'],domOverlay:{root:document.getElementById('xr-overlay')}});
 session.addEventListener('end',()=>{
   moveX=0;moveZ=0;clearRasengan();camera.add(rasenganOrb);rasenganOrb.position.set(.32,-.22,-.65);
-  vrMenuMode='hidden';vrMenuGroup.visible=false;for(const c of controllers){if(c.userData.menuPointerRay)c.userData.menuPointerRay.visible=false}
+  vrMenuMode='hidden';vrMenuGroup.visible=false;quickMenuButton.visible=false;for(const c of controllers){if(c.userData.menuPointerRay)c.userData.menuPointerRay.visible=false}
   rig.position.set(0,0,0);camera.position.copy(desktopCameraPosition);
   last=performance.now();started=false;$('#intro').style.display='grid';button.disabled=false;button.textContent='🥽 ENTRAR EN VR';say('Sesión VR finalizada.');
 });
